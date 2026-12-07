@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Asisten Dokumen — Call</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg-1: #0b0e23;
+      --bg-2: #161b44;
+      --bg-3: #221646;
+      --ring-accent: rgba(108, 138, 255, 0.35);
+      --ring-bot: rgba(56, 217, 169, 0.38);
+      --glass-bg: rgba(255, 255, 255, 0.16);
+      --glass-border: rgba(255, 255, 255, 0.20);
+      --end-red: #ff3b30;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-1);
+      color: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    .call-screen {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: calc(16px + env(safe-area-inset-top)) 24px calc(36px + env(safe-area-inset-bottom));
+      background:
+        radial-gradient(circle at 22% 20%, rgba(89, 108, 255, 0.36), transparent 52%),
+        radial-gradient(circle at 80% 78%, rgba(164, 82, 255, 0.28), transparent 55%),
+        linear-gradient(160deg, var(--bg-1) 0%, var(--bg-2) 52%, var(--bg-3) 100%);
+      background-size: 125% 125%;
+      animation: ambientShift 12s ease-in-out infinite alternate;
+    }
+
+    @keyframes ambientShift {
+      0% { background-position: 0% 0%; }
+      100% { background-position: 100% 100%; }
+    }
+
+    /* Floating toast for send_formatted_message */
+    .toast {
+      position: fixed;
+      top: calc(14px + env(safe-area-inset-top));
+      left: 50%;
+      transform: translate(-50%, -18px);
+      background: rgba(20, 24, 52, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: #f3f6ff;
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.1px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 20;
+      white-space: nowrap;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    .top-header {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+      text-align: center;
+      z-index: 2;
+    }
+
+    .encryption-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.68);
+      letter-spacing: 0.3px;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #fbbf24;
+      transition: background 0.3s ease;
+    }
+    .status-dot.connected { background: #34d399; }
+    .status-dot.ended { background: #ff453a; }
+
+    .peer-name {
+      margin: 8px 0 0;
+      font-size: 24px;
+      font-weight: 600;
+      letter-spacing: -0.3px;
+    }
+
+    .call-timer {
+      font-size: 15px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.78);
+      font-variant-numeric: tabular-nums;
+      min-height: 20px;
+    }
+
+    .avatar-stage {
+      position: relative;
+      width: 220px;
+      height: 220px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2;
+    }
+
+    .pulse-ring {
+      position: absolute;
+      width: 126px;
+      height: 126px;
+      border-radius: 50%;
+      background: var(--ring-accent);
+      transform: scale(1);
+      opacity: 0.35;
+      transition: transform 0.08s linear, background 0.25s ease, opacity 0.2s ease;
+      pointer-events: none;
+    }
+
+    .pulse-ring.outer {
+      width: 156px;
+      height: 156px;
+      opacity: 0.16;
+    }
+
+    .avatar-circle {
+      position: relative;
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+      background: linear-gradient(145deg, #4f6cff 0%, #8a52ff 100%);
+      box-shadow: 0 14px 40px rgba(79, 108, 255, 0.42), inset 0 1px 1px rgba(255, 255, 255, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .avatar-circle svg {
+      width: 48px;
+      height: 48px;
+      fill: #ffffff;
+    }
+
+    .sub-status {
+      font-size: 14px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.74);
+      min-height: 20px;
+      text-align: center;
+      margin-top: -12px;
+    }
+
+    .controls-dock {
+      width: 100%;
+      max-width: 300px;
+      display: flex;
+      align-items: center;
+      justify-content: space-evenly;
+      padding-bottom: 8px;
+      z-index: 2;
+    }
+
+    .btn-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .circle-btn {
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      outline: none;
+      transition: transform 0.14s ease, background 0.2s ease, color 0.2s ease;
+    }
+
+    .circle-btn:active {
+      transform: scale(0.92);
+    }
+
+    .circle-btn.muted {
+      background: #ffffff;
+      border-color: #ffffff;
+      color: #11162c;
+    }
+
+    .circle-btn.end {
+      background: var(--end-red);
+      border-color: transparent;
+      color: #ffffff;
+      box-shadow: 0 10px 28px rgba(255, 59, 48, 0.42);
+    }
+
+    .circle-btn svg {
+      width: 28px;
+      height: 28px;
+      fill: currentColor;
+    }
+
+    .btn-label {
+      font-size: 13px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.85);
+    }
+  </style>
+</head>
+<body>
+  <div class="call-screen">
+    <div id="toast" class="toast">📝 Catatan dikirim ke chat</div>
+
+    <div class="top-header">
+      <div class="encryption-pill">
+        <span id="statusDot" class="status-dot"></span>
+        <span id="topBadge">Live Voice</span>
+      </div>
+      <h1 class="peer-name">Asisten Dokumen</h1>
+      <div id="callTimer" class="call-timer">Menghubungkan...</div>
+    </div>
+
+    <div class="avatar-stage">
+      <div id="ringOuter" class="pulse-ring outer"></div>
+      <div id="ringInner" class="pulse-ring"></div>
+      <div class="avatar-circle" aria-hidden="true">
+        <svg viewBox="0 0 24 24">
+          <path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2m-4.5 11.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3m9 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z"/>
+        </svg>
+      </div>
+    </div>
+
+    <div id="subStatus" class="sub-status">Meminta izin mikrofon...</div>
+
+    <div class="controls-dock">
+      <div class="btn-wrap">
+        <button id="micBtn" class="circle-btn" type="button" aria-label="Toggle Mikrofon">
+          <svg id="micIconOn" viewBox="0 0 24 24">
+            <path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3m5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/>
+          </svg>
+          <svg id="micIconOff" viewBox="0 0 24 24" style="display:none">
+            <path d="M19 11h-1.7c0 .74-.16 1.43-.43 2.05l1.23 1.23c.56-.98.9-2.09.9-3.28m-4.02.17c0-.06.02-.11.02-.17V5a3 3 0 0 0-5.94-.6l5.92 5.94v.83M4.27 3 3 4.27l6 6V11a3 3 0 0 0 3 3c.23 0 .44-.03.65-.08l1.66 1.66c-.71.33-1.5.52-2.31.52A5 5 0 0 1 7 11H5a7 7 0 0 0 6 6.92V21h2v-3.08c.91-.13 1.77-.45 2.54-.9L19.73 21 21 19.73 4.27 3Z"/>
+          </svg>
+        </button>
+        <span id="micLabel" class="btn-label">Mic</span>
+      </div>
+
+      <div class="btn-wrap">
+        <button id="endBtn" class="circle-btn end" type="button" aria-label="Akhiri Panggilan">
+          <svg viewBox="0 0 24 24">
+            <path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.996.996 0 0 1 0-1.41C3.13 8.83 7.36 7 12 7s8.87 1.83 11.71 4.67c.39.39.39 1.02 0 1.41l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 0 0-2.66-1.85.995.995 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9Z"/>
+          </svg>
+        </button>
+        <span class="btn-label">Akhiri</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (tg) {
+        tg.ready();
+        tg.expand();
+        try {
+          tg.setHeaderColor('#0b0e23');
+          tg.setBackgroundColor('#0b0e23');
+          tg.enableClosingConfirmation && tg.disableClosingConfirmation();
+        } catch (_) {}
+      }
+
+      const statusDot = document.getElementById('statusDot');
+      const callTimerEl = document.getElementById('callTimer');
+      const subStatusEl = document.getElementById('subStatus');
+      const ringInner = document.getElementById('ringInner');
+      const ringOuter = document.getElementById('ringOuter');
+      const micBtn = document.getElementById('micBtn');
+      const micIconOn = document.getElementById('micIconOn');
+      const micIconOff = document.getElementById('micIconOff');
+      const micLabel = document.getElementById('micLabel');
+      const endBtn = document.getElementById('endBtn');
+      const toastEl = document.getElementById('toast');
+
+      let ws = null;
+      let audioCtx = null;
+      let micStream = null;
+      let workletNode = null;
+      let isMuted = false;
+      let callEnded = false;
+      let timerInterval = null;
+      let secondsElapsed = 0;
+      let nextPlayTime = 0;
+      let toastTimeout = null;
+      const activeSources = new Set();
+
+      function showToast(text) {
+        toastEl.textContent = text || '📝 Catatan dikirim ke chat';
+        toastEl.classList.add('show');
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => toastEl.classList.remove('show'), 3000);
+        try { tg?.HapticFeedback?.impactOccurred('light'); } catch (_) {}
+      }
+
+      function formatDuration(sec) {
+        const m = String(Math.floor(sec / 60)).padStart(2, '0');
+        const s = String(sec % 60).padStart(2, '0');
+        return `${m}:${s}`;
+      }
+
+      function startTimer() {
+        clearInterval(timerInterval);
+        secondsElapsed = 0;
+        callTimerEl.textContent = '00:00';
+        timerInterval = setInterval(() => {
+          secondsElapsed++;
+          callTimerEl.textContent = formatDuration(secondsElapsed);
+        }, 1000);
+      }
+
+      function setRingPulse(level, isBotSpeaking) {
+        const boost = Math.min(1, Math.max(0, level * 5.5));
+        const innerScale = 1 + boost * 0.34;
+        const outerScale = 1 + boost * 0.48;
+        ringInner.style.transform = `scale(${innerScale.toFixed(3)})`;
+        ringOuter.style.transform = `scale(${outerScale.toFixed(3)})`;
+        const color = isBotSpeaking ? 'var(--ring-bot)' : 'var(--ring-accent)';
+        ringInner.style.background = color;
+        ringOuter.style.background = color;
+        ringInner.style.opacity = (0.30 + boost * 0.45).toFixed(2);
+      }
+
+      function stopAllPlayback() {
+        for (const src of activeSources) {
+          try { src.stop(); } catch (_) {}
+        }
+        activeSources.clear();
+        if (audioCtx) {
+          nextPlayTime = audioCtx.currentTime;
+        }
+      }
+
+      function playPCM24k(arrayBuf) {
+        if (!audioCtx || callEnded) return;
+        const int16 = new Int16Array(arrayBuf);
+        if (int16.length === 0) return;
+
+        const float32 = new Float32Array(int16.length);
+        let sumSq = 0;
+        for (let i = 0; i < int16.length; i++) {
+          const v = int16[i] / 32768;
+          float32[i] = v;
+          sumSq += v * v;
+        }
+        const rms = Math.sqrt(sumSq / int16.length);
+        setRingPulse(rms, true);
+        subStatusEl.textContent = 'Berbicara...';
+
+        const buf = audioCtx.createBuffer(1, float32.length, 24000);
+        buf.copyToChannel(float32, 0);
+
+        const src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        src.connect(audioCtx.destination);
+
+        const now = audioCtx.currentTime;
+        if (nextPlayTime < now) {
+          nextPlayTime = now + 0.035;
+        }
+        src.start(nextPlayTime);
+        nextPlayTime += buf.duration;
+
+        activeSources.add(src);
+        src.onended = () => {
+          activeSources.delete(src);
+          if (activeSources.size === 0 && !callEnded) {
+            setRingPulse(0, false);
+            subStatusEl.textContent = isMuted ? 'Mikrofon dibisukan' : 'Mendengarkan...';
+          }
+        };
+      }
+
+      function updateMicUI() {
+        if (isMuted) {
+          micBtn.classList.add('muted');
+          micIconOn.style.display = 'none';
+          micIconOff.style.display = 'block';
+          micLabel.textContent = 'Unmute';
+          if (!callEnded && activeSources.size === 0) {
+            subStatusEl.textContent = 'Mikrofon dibisukan';
+          }
+        } else {
+          micBtn.classList.remove('muted');
+          micIconOn.style.display = 'block';
+          micIconOff.style.display = 'none';
+          micLabel.textContent = 'Mic';
+          if (!callEnded && activeSources.size === 0) {
+            subStatusEl.textContent = 'Mendengarkan...';
+          }
+        }
+        if (workletNode) {
+          workletNode.port.postMessage({ muted: isMuted });
+        }
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'mute', muted: isMuted }));
+        }
+      }
+
+      micBtn.addEventListener('click', () => {
+        if (callEnded) return;
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        isMuted = !isMuted;
+        updateMicUI();
+        try { tg?.HapticFeedback?.impactOccurred('light'); } catch (_) {}
+      });
+
+      function endCall(fromRemote = false) {
+        if (callEnded) return;
+        callEnded = true;
+        clearInterval(timerInterval);
+        stopAllPlayback();
+
+        statusDot.classList.remove('connected');
+        statusDot.classList.add('ended');
+        subStatusEl.textContent = 'Panggilan berakhir';
+        setRingPulse(0, false);
+
+        if (ws && ws.readyState === WebSocket.OPEN && !fromRemote) {
+          try { ws.send(JSON.stringify({ type: 'end' })); } catch (_) {}
+        }
+        try { ws?.close(); } catch (_) {}
+        try { micStream?.getTracks().forEach(t => t.stop()); } catch (_) {}
+        try { audioCtx?.close(); } catch (_) {}
+
+        try { tg?.HapticFeedback?.notificationOccurred('success'); } catch (_) {}
+        setTimeout(() => {
+          if (tg) tg.close();
+        }, 800);
+      }
+
+      endBtn.addEventListener('click', () => endCall(false));
+
+      async function bootCall() {
+        try {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          if (audioCtx.state === 'suspended') {
+            await audioCtx.resume();
+          }
+
+          micStream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true
+            }
+          });
+
+          await audioCtx.audioWorklet.addModule('/static/worklet.js');
+          const source = audioCtx.createMediaStreamSource(micStream);
+          workletNode = new AudioWorkletNode(audioCtx, 'pcm16-capture');
+          source.connect(workletNode);
+          // Connect silently to keep worklet graph active without local mic loopback
+          const zeroGain = audioCtx.createGain();
+          zeroGain.gain.value = 0;
+          workletNode.connect(zeroGain);
+          zeroGain.connect(audioCtx.destination);
+
+          const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+          ws = new WebSocket(`${wsProto}//${location.host}/ws/call`);
+          ws.binaryType = 'arraybuffer';
+
+          ws.onopen = () => {
+            const initData = tg ? tg.initData : '';
+            ws.send(JSON.stringify({ type: 'auth', initData }));
+          };
+
+          ws.onmessage = (evt) => {
+            if (typeof evt.data === 'string') {
+              try {
+                const msg = JSON.parse(evt.data);
+                if (msg.type === 'ready') {
+                  statusDot.classList.add('connected');
+                  startTimer();
+                  subStatusEl.textContent = isMuted ? 'Mikrofon dibisukan' : 'Mendengarkan...';
+                } else if (msg.type === 'interrupted') {
+                  stopAllPlayback();
+                  subStatusEl.textContent = isMuted ? 'Mikrofon dibisukan' : 'Mendengarkan...';
+                } else if (msg.type === 'toast') {
+                  showToast(msg.text);
+                } else if (msg.type === 'error') {
+                  subStatusEl.textContent = msg.message || 'Gagal terhubung';
+                  callTimerEl.textContent = 'Terputus';
+                }
+              } catch (_) {}
+              return;
+            }
+            playPCM24k(evt.data);
+          };
+
+          ws.onclose = () => {
+            if (!callEnded) {
+              endCall(true);
+            }
+          };
+
+          workletNode.port.onmessage = (e) => {
+            if (callEnded || isMuted || !ws || ws.readyState !== WebSocket.OPEN) return;
+            if (e.data && e.data.pcm) {
+              ws.send(e.data.pcm);
+              if (activeSources.size === 0) {
+                setRingPulse(e.data.rms || 0, false);
+              }
+            }
+          };
+        } catch (err) {
+          subStatusEl.textContent = 'Izin mikrofon ditolak atau tidak tersedia';
+          callTimerEl.textContent = 'Gagal';
+          statusDot.classList.add('ended');
+        }
+      }
+
+      bootCall();
+    })();
+  </script>
+</body>
+</html>
