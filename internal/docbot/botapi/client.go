@@ -33,8 +33,16 @@ type BotUser struct {
 }
 
 type Update struct {
-	UpdateID int64    `json:"update_id"`
-	Message  *Message `json:"message,omitempty"`
+	UpdateID      int64          `json:"update_id"`
+	Message       *Message       `json:"message,omitempty"`
+	CallbackQuery *CallbackQuery `json:"callback_query,omitempty"`
+}
+
+type CallbackQuery struct {
+	ID      string   `json:"id"`
+	From    *BotUser `json:"from,omitempty"`
+	Message *Message `json:"message,omitempty"`
+	Data    string   `json:"data,omitempty"`
 }
 
 type Message struct {
@@ -77,8 +85,9 @@ type WebAppInfo struct {
 }
 
 type InlineKeyboardButton struct {
-	Text   string      `json:"text"`
-	WebApp *WebAppInfo `json:"web_app,omitempty"`
+	Text         string      `json:"text"`
+	CallbackData string      `json:"callback_data,omitempty"`
+	WebApp       *WebAppInfo `json:"web_app,omitempty"`
 }
 
 type InlineKeyboardMarkup struct {
@@ -114,11 +123,30 @@ func (c *Client) SetChatMenuButtonWebApp(ctx context.Context, buttonText, webApp
 	return c.callJSON(ctx, "setChatMenuButton", payload, &ok)
 }
 
+type BotCommand struct {
+	Command     string `json:"command"`
+	Description string `json:"description"`
+}
+
+func (c *Client) SetMyCommands(ctx context.Context, cmds []BotCommand) error {
+	payload := map[string]any{"commands": cmds}
+	var ok bool
+	return c.callJSON(ctx, "setMyCommands", payload, &ok)
+}
+
+func (c *Client) AnswerCallbackQuery(ctx context.Context, callbackQueryID string) error {
+	payload := map[string]any{
+		"callback_query_id": callbackQueryID,
+	}
+	var ok bool
+	return c.callJSON(ctx, "answerCallbackQuery", payload, &ok)
+}
+
 func (c *Client) GetUpdates(ctx context.Context, offset int64, timeoutSec int) ([]Update, error) {
 	payload := map[string]any{
 		"offset":          offset,
 		"timeout":         timeoutSec,
-		"allowed_updates": []string{"message"},
+		"allowed_updates": []string{"message", "callback_query"},
 	}
 	var updates []Update
 	if err := c.callJSON(ctx, "getUpdates", payload, &updates); err != nil {
@@ -168,6 +196,15 @@ func (c *Client) EditMessageText(ctx context.Context, chatID int64, messageID in
 	}
 	var msg Message
 	return c.callJSON(ctx, "editMessageText", payload, &msg)
+}
+
+func (c *Client) DeleteMessage(ctx context.Context, chatID int64, messageID int) error {
+	payload := map[string]any{
+		"chat_id":    chatID,
+		"message_id": messageID,
+	}
+	var ok bool
+	return c.callJSON(ctx, "deleteMessage", payload, &ok)
 }
 
 func (c *Client) GetFile(ctx context.Context, fileID string) (*FileInfo, error) {

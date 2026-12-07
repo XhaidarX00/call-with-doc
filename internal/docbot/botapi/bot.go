@@ -45,14 +45,23 @@ func (b *Bot) Run(ctx context.Context) error {
 	log.Printf("[DocBotWeb] Bot API aktif sebagai %s (@%s, ID=%d)", me.FirstName, me.Username, me.ID)
 
 	if b.cfg.WebAppURL != "" {
-		if err := b.api.SetChatMenuButtonWebApp(ctx, "ðŸ“ž Call", b.cfg.WebAppURL); err != nil {
+		if err := b.api.SetChatMenuButtonWebApp(ctx, "📞 Call", b.cfg.WebAppURL); err != nil {
 			log.Printf("[DocBotWeb] Peringatan setChatMenuButton gagal: %v", err)
 		} else {
 			log.Printf("[DocBotWeb] Menu button Mini App diset ke %s", b.cfg.WebAppURL)
 		}
 	} else {
-		log.Println("[DocBotWeb] WEBAPP_URL belum diset â€” tombol Call Mini App tidak dipasang sampai WEBAPP_URL diisi.")
+		log.Println("[DocBotWeb] WEBAPP_URL belum diset — tombol Call Mini App tidak dipasang sampai WEBAPP_URL diisi.")
 	}
+
+	_ = b.api.SetMyCommands(ctx, []BotCommand{
+		{Command: "start", Description: "Mulai & sambutan asisten dokumen"},
+		{Command: "help", Description: "Buka pusat bantuan interaktif"},
+		{Command: "call", Description: "Panduan & tombol panggilan suara AI"},
+		{Command: "docs", Description: "Lihat daftar dokumen tersimpan"},
+		{Command: "del", Description: "Hapus dokumen berdasarkan ID"},
+		{Command: "reset", Description: "Reset riwayat percakapan DM"},
+	})
 
 	var offset int64
 	for {
@@ -79,6 +88,9 @@ func (b *Bot) Run(ctx context.Context) error {
 			}
 			if upd.Message != nil {
 				b.handleMessage(upd.Message)
+			}
+			if upd.CallbackQuery != nil {
+				go b.handleCallbackQuery(upd.CallbackQuery)
 			}
 		}
 	}
@@ -112,7 +124,7 @@ func (b *Bot) callMarkup() *InlineKeyboardMarkup {
 		InlineKeyboard: [][]InlineKeyboardButton{
 			{
 				{
-					Text:   "ðŸ“ž Mulai Call dengan Dokumen",
+					Text:   "📞 Mulai Call dengan Dokumen",
 					WebApp: &WebAppInfo{URL: b.cfg.WebAppURL},
 				},
 			},
@@ -159,21 +171,21 @@ func (b *Bot) handleMedia(userID, chatID int64, msg *Message) {
 
 	isUpload, customTitle := parseUploadCaption(msg.Caption)
 	if !isUpload {
-		phID := b.startProcessingReply(chatID, msg.MessageID, "â³ Sedang diproses...")
+		phID := b.startProcessingReply(chatID, msg.MessageID, "⏳ Sedang diproses...")
 		go b.finishReply(chatID, msg.MessageID, phID,
-			"â„¹ï¸ File tidak disimpan ke database.\nGunakan caption <code>/upload</code> saat mengirim dokumen/foto jika ingin menyimpannya (contoh: <code>/upload Materi Matematika</code>).", nil)
+			"ℹ️ File tidak disimpan ke database.\nGunakan caption <code>/upload</code> saat mengirim dokumen/foto jika ingin menyimpannya (contoh: <code>/upload Materi Matematika</code>).", nil)
 		return
 	}
 
 	if fileSize > docbot.MaxUploadBytes {
-		phID := b.startProcessingReply(chatID, msg.MessageID, "â³ Sedang diproses...")
+		phID := b.startProcessingReply(chatID, msg.MessageID, "⏳ Sedang diproses...")
 		go b.finishReply(chatID, msg.MessageID, phID,
-			fmt.Sprintf("âŒ Ukuran file terlalu besar (%.1f MB). Maksimal adalah 15 MB.", float64(fileSize)/(1024*1024)), nil)
+			fmt.Sprintf("❌ Ukuran file terlalu besar (%.1f MB). Maksimal adalah 15 MB.", float64(fileSize)/(1024*1024)), nil)
 		return
 	}
 
 	phID := b.startProcessingReply(chatID, msg.MessageID,
-		fmt.Sprintf("ðŸ“¥ Dokumen diterima (<code>%s</code>). Sedang diproses...", html.EscapeString(filename)))
+		fmt.Sprintf("📥 Dokumen diterima (<code>%s</code>). Sedang diproses...", html.EscapeString(filename)))
 
 	go b.processUpload(userID, chatID, msg.MessageID, phID, fileID, customTitle, filename)
 }
@@ -186,7 +198,7 @@ func (b *Bot) processUpload(userID, chatID int64, userMsgID, phID int, fileID, c
 	if err != nil {
 		log.Printf("[DocBotWeb] getFile gagal (%s): %v", filename, err)
 		b.finishReply(chatID, userMsgID, phID,
-			fmt.Sprintf("âŒ Gagal mengambil metadata file <code>%s</code>.", html.EscapeString(filename)), nil)
+			fmt.Sprintf("❌ Gagal mengambil metadata file <code>%s</code>.", html.EscapeString(filename)), nil)
 		return
 	}
 
@@ -194,7 +206,7 @@ func (b *Bot) processUpload(userID, chatID int64, userMsgID, phID int, fileID, c
 	if err != nil {
 		log.Printf("[DocBotWeb] download file gagal (%s): %v", filename, err)
 		b.finishReply(chatID, userMsgID, phID,
-			fmt.Sprintf("âŒ Gagal mengunduh file <code>%s</code>: %v", html.EscapeString(filename), err), nil)
+			fmt.Sprintf("❌ Gagal mengunduh file <code>%s</code>: %v", html.EscapeString(filename), err), nil)
 		return
 	}
 
@@ -202,42 +214,46 @@ func (b *Bot) processUpload(userID, chatID int64, userMsgID, phID int, fileID, c
 	if err != nil {
 		log.Printf("[DocBotWeb] ingest gagal (%s): %v", filename, err)
 		b.finishReply(chatID, userMsgID, phID,
-			fmt.Sprintf("âŒ Gagal memproses dokumen <code>%s</code>. Pastikan PDF/gambar valid atau coba sebentar lagi.", html.EscapeString(filename)), nil)
+			fmt.Sprintf("❌ Gagal memproses dokumen <code>%s</code>. Pastikan PDF/gambar valid atau coba sebentar lagi.", html.EscapeString(filename)), nil)
 		return
 	}
 
 	if res.CacheHit {
 		b.finishReply(chatID, userMsgID, phID, fmt.Sprintf(
-			"âœ… <b>Dokumen sudah ada di database (Cache Hit)!</b>\nâ€¢ ID: <code>%d</code>\nâ€¢ Judul: <b>%s</b>\nâ€¢ Halaman: %d | Bagian: %d\n\nSilakan tanya di chat atau klik tombol di bawah untuk Call.",
+			"✅ <b>Dokumen sudah ada di database (Cache Hit)!</b>\n• ID: <code>%d</code>\n• Judul: <b>%s</b>\n• Halaman: %d | Bagian: %d\n\nSilakan tanya di chat atau klik tombol di bawah untuk Call.",
 			res.DocumentID, html.EscapeString(res.Title), res.TotalPages, res.ChunkCount,
 		), b.callMarkup())
 		return
 	}
 
 	b.finishReply(chatID, userMsgID, phID, fmt.Sprintf(
-		"âœ… <b>Dokumen siap digunakan!</b>\nâ€¢ ID: <code>%d</code>\nâ€¢ Judul: <b>%s</b>\nâ€¢ Total Halaman: %d (%s)\nâ€¢ Tersimpan: %d bagian\n\nSilakan tanya langsung di chat atau klik tombol di bawah untuk Call suara.",
+		"✅ <b>Dokumen siap digunakan!</b>\n• ID: <code>%d</code>\n• Judul: <b>%s</b>\n• Total Halaman: %d (%s)\n• Tersimpan: %d bagian\n\nSilakan tanya langsung di chat atau klik tombol di bawah untuk Call suara.",
 		res.DocumentID, html.EscapeString(res.Title), res.TotalPages, html.EscapeString(res.RouteSummary), res.ChunkCount,
 	), b.callMarkup())
 }
 
 func (b *Bot) handleText(userID, chatID int64, userMsgID int, text string) {
-	phID := b.startProcessingReply(chatID, userMsgID, "â³ Sedang diproses...")
+	phID := b.startProcessingReply(chatID, userMsgID, "⏳ Sedang diproses...")
 	lower := strings.ToLower(text)
 
 	switch {
-	case lower == "/start" || lower == "/help" || lower == "/call":
-		go b.finishReply(chatID, userMsgID, phID,
-			"ðŸ“š <b>Bot Dokumen Chat &amp; Call</b>\n\n"+
-				"â€¢ Kirim PDF/JPG/PNG/WEBP dengan caption <code>/upload</code> untuk menyimpan materi ke database pribadi Anda.\n"+
-				"â€¢ <code>/docs</code> â€” Lihat daftar dokumen Anda\n"+
-				"â€¢ <code>/del &lt;id&gt;</code> â€” Hapus dokumen Anda\n"+
-				"â€¢ <code>/reset</code> â€” Reset riwayat chat\n\n"+
-				"Ketik pertanyaan langsung di sini atau tekan tombol di bawah untuk memulai <b>Call dengan Dokumen</b>.",
-			b.callMarkup())
+	case lower == "/start":
+		text, markup := renderHelpScreen(helpScreenWelcome, b.cfg.WebAppURL)
+		go b.finishReply(chatID, userMsgID, phID, text, markup)
+		return
+
+	case lower == "/help":
+		text, markup := renderHelpScreen(helpScreenMain, b.cfg.WebAppURL)
+		go b.finishReply(chatID, userMsgID, phID, text, markup)
+		return
+
+	case lower == "/call":
+		text, markup := renderHelpScreen(helpScreenCall, b.cfg.WebAppURL)
+		go b.finishReply(chatID, userMsgID, phID, text, markup)
 		return
 
 	case lower == "/upload" || strings.HasPrefix(lower, "/upload "):
-		go b.finishReply(chatID, userMsgID, phID, "ðŸ“Ž Lampirkan file dokumen (PDF/gambar) bersamaan dengan caption <code>/upload</code>.", nil)
+		go b.finishReply(chatID, userMsgID, phID, "📎 Lampirkan file dokumen (PDF/gambar) bersamaan dengan caption <code>/upload</code>.", nil)
 		return
 
 	case lower == "/docs":
@@ -260,7 +276,7 @@ func (b *Bot) handleText(userID, chatID int64, userMsgID int, text string) {
 
 	case lower == "/reset":
 		b.chat.ResetHistoryForUser(userID)
-		go b.finishReply(chatID, userMsgID, phID, "ðŸ”„ Riwayat percakapan Anda telah direset.", nil)
+		go b.finishReply(chatID, userMsgID, phID, "🔄 Riwayat percakapan Anda telah direset.", nil)
 		return
 	}
 
@@ -271,9 +287,9 @@ func (b *Bot) handleText(userID, chatID int64, userMsgID int, text string) {
 		reply, err := b.chat.AskForUser(qCtx, userID, text)
 		if err != nil {
 			log.Printf("[DocBotWeb] Chat error (user=%d msg=%d): %v", userID, userMsgID, err)
-			msgText := "âš ï¸ Maaf, terjadi kendala saat memproses pertanyaan Anda. Silakan coba lagi sebentar lagi."
+			msgText := "⚠️ Maaf, terjadi kendala saat memproses pertanyaan Anda. Silakan coba lagi sebentar lagi."
 			if errors.Is(err, gemini.ErrUpstreamBusy) {
-				msgText = "âš ï¸ Server AI sedang sibuk sementara (503/429). Silakan coba kirim ulang pertanyaan Anda sebentar lagi."
+				msgText = "⚠️ Server AI sedang sibuk sementara (503/429). Silakan coba kirim ulang pertanyaan Anda sebentar lagi."
 			}
 			b.finishReply(chatID, userMsgID, phID, msgText, nil)
 			return
@@ -289,24 +305,24 @@ func (b *Bot) replyDocsList(userID, chatID int64, userMsgID, phID int) {
 	docs, err := b.store.ListDocumentsForOwner(ctx, userID)
 	if err != nil {
 		log.Printf("[DocBotWeb] ListDocuments error: %v", err)
-		b.finishReply(chatID, userMsgID, phID, "âŒ Gagal mengambil daftar dokumen.", nil)
+		b.finishReply(chatID, userMsgID, phID, "❌ Gagal mengambil daftar dokumen.", nil)
 		return
 	}
 	if len(docs) == 0 {
-		b.finishReply(chatID, userMsgID, phID, "ðŸ“­ Anda belum memiliki dokumen tersimpan. Kirim PDF/gambar dengan caption <code>/upload</code>.", nil)
+		b.finishReply(chatID, userMsgID, phID, "📭 Anda belum memiliki dokumen tersimpan. Kirim PDF/gambar dengan caption <code>/upload</code>.", nil)
 		return
 	}
 
 	var sb strings.Builder
-	sb.WriteString("ðŸ“š <b>Dokumen Tersimpan Anda:</b>\n\n")
+	sb.WriteString("📚 <b>Dokumen Tersimpan Anda:</b>\n\n")
 	for _, d := range docs {
-		badge := "âœ…"
+		badge := "✅"
 		if d.Status == store.StatusProcessing {
-			badge = "â³"
+			badge = "⏳"
 		} else if d.Status == store.StatusFailed {
-			badge = "âŒ"
+			badge = "❌"
 		}
-		fmt.Fprintf(&sb, "%s [<code>%d</code>] <b>%s</b> (<code>%s</code>)\n    %d hal â€¢ %d bagian\n",
+		fmt.Fprintf(&sb, "%s [<code>%d</code>] <b>%s</b> (<code>%s</code>)\n    %d hal • %d bagian\n",
 			badge, d.ID, html.EscapeString(d.Title), html.EscapeString(d.Filename), d.TotalPages, d.ChunkCount)
 	}
 	b.finishReply(chatID, userMsgID, phID, sb.String(), b.callMarkup())
@@ -319,14 +335,54 @@ func (b *Bot) replyDeleteDoc(userID, chatID int64, userMsgID, phID int, id int64
 	deleted, err := b.store.DeleteDocumentForOwner(ctx, id, userID)
 	if err != nil {
 		log.Printf("[DocBotWeb] DeleteDocument #%d error: %v", id, err)
-		b.finishReply(chatID, userMsgID, phID, fmt.Sprintf("âŒ Gagal menghapus dokumen #%d.", id), nil)
+		b.finishReply(chatID, userMsgID, phID, fmt.Sprintf("❌ Gagal menghapus dokumen #%d.", id), nil)
 		return
 	}
 	if !deleted {
-		b.finishReply(chatID, userMsgID, phID, fmt.Sprintf("â„¹ï¸ Dokumen #%d tidak ditemukan.", id), nil)
+		b.finishReply(chatID, userMsgID, phID, fmt.Sprintf("ℹ️ Dokumen #%d tidak ditemukan.", id), nil)
 		return
 	}
-	b.finishReply(chatID, userMsgID, phID, fmt.Sprintf("ðŸ—‘ Dokumen #%d berhasil dihapus.", id), nil)
+	b.finishReply(chatID, userMsgID, phID, fmt.Sprintf("🗑 Dokumen #%d berhasil dihapus.", id), nil)
+}
+
+func (b *Bot) handleCallbackQuery(cb *CallbackQuery) {
+	if cb == nil || cb.Message == nil || cb.Message.Chat == nil {
+		return
+	}
+	if cb.Message.Chat.Type != "private" {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	// Silence Telegram's button loading spinner immediately
+	if err := b.api.AnswerCallbackQuery(ctx, cb.ID); err != nil {
+		log.Printf("[DocBotWeb] answerCallbackQuery error: %v", err)
+	}
+
+	if !strings.HasPrefix(cb.Data, "help:") {
+		return
+	}
+
+	if cb.Data == helpScreenClose {
+		if err := b.api.DeleteMessage(ctx, cb.Message.Chat.ID, cb.Message.MessageID); err != nil {
+			log.Printf("[DocBotWeb] Hapus menu help gagal (%v), fallback edit teks...", err)
+			_ = b.api.EditMessageText(ctx, cb.Message.Chat.ID, cb.Message.MessageID, "✅ <i>Menu bantuan ditutup.</i>", "HTML", nil)
+		}
+		return
+	}
+
+	rawText, markup := renderHelpScreen(cb.Data, b.cfg.WebAppURL)
+	chunks := SplitAndFormatHTML(rawText, 3800)
+	if len(chunks) == 0 {
+		return
+	}
+
+	err := b.api.EditMessageText(ctx, cb.Message.Chat.ID, cb.Message.MessageID, chunks[0], "HTML", markup)
+	if err != nil && !strings.Contains(strings.ToLower(err.Error()), "message is not modified") {
+		log.Printf("[DocBotWeb] Edit menu help (%s) gagal: %v", cb.Data, err)
+	}
 }
 
 func (b *Bot) startProcessingReply(chatID int64, userMsgID int, htmlText string) int {
