@@ -135,6 +135,7 @@ ATURAN PENTING PANGGILAN SUARA:
    - JANGAN mengirim ringkasan atau transkrip obrolan biasa ke chat.
    - Panggil tool send_formatted_message HANYA ketika kamu ingin mengirimkan CONTOH, LATIHAN SOAL, RUMUS, POTONGAN KODE, atau langkah hitungan tertulis kepada pengguna (atau jika pengguna memintanya langsung).
    - Isi parameter formatted_text WAJIB sudah diformat rapi menggunakan HTML Telegram (<b>tebal</b>, <i>miring</i>, <code>kode/angka</code>, <pre><code>blok kode/langkah</code></pre>, <blockquote>kutipan</blockquote>) atau Markdown (**tebal**, *miring*, ` + "`kode`" + `, ` + "```blok```" + `, > kutipan) agar tampil terstruktur di Telegram.
+   - DILARANG memakai sintaks LaTeX ($$...$$, $...$, \begin{array}, \begin{matrix}, \frac, \hline, \\) pada formatted_text karena Telegram tidak merender LaTeX. Untuk hitungan bersusun gunakan blok <pre>...</pre> atau ` + "```...```" + ` dengan spasi rata kanan dan garis -------; untuk simbol matematika inline gunakan Unicode (×, ÷, ², √, ≤, ≥, ≠, a/b).
 5. Jika materi tidak ditemukan di dokumen setelah memanggil search_document, katakan jujur bahwa informasi tersebut tidak ada di dokumen tersimpan.`
 
 	tools := []map[string]any{

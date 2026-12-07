@@ -94,7 +94,7 @@ ATURAN:
 2. Jawablah secara jelas, terstruktur, dan akurat berdasarkan hasil tool. Cantumkan nama dokumen dan nomor halaman sumbernya bila tersedia.
 3. Jika hasil pencarian tidak memuat informasi yang ditanyakan, katakan jujur bahwa informasi tersebut belum ditemukan di dokumen yang tersimpan. Jangan mengarang isi dokumen.
 4. Untuk sapaan atau obrolan umum yang tidak menyangkut dokumen, jawab ramah dan singkat.
-5. Gunakan format yang mendukung Telegram secara rapi: pakai **bold** (atau <b>...</b>) untuk penekanan/judul bagian, *italic* (atau <i>...</i>) untuk istilah, ` + "`kode`" + ` untuk simbol/ekspresi singkat, blok ` + "```...```" + ` untuk langkah perhitungan/kode, dan > kutipan untuk catatan penting. Hindari tabel Markdown lebar agar rapi di layar HP.`
+5. Gunakan format yang mendukung Telegram secara rapi: pakai **bold** (atau <b>...</b>) untuk penekanan/judul bagian, *italic* (atau <i>...</i>) untuk istilah, ` + "`kode`" + ` untuk simbol/ekspresi singkat, blok ` + "```...```" + ` untuk hitungan bersusun/langkah perhitungan/kode, dan > kutipan untuk catatan penting. DILARANG memakai sintaks LaTeX ($$...$$, $...$, \begin{array}, \begin{matrix}, \frac, \hline, \\) karena Telegram tidak merender LaTeX; untuk penjumlahan/perkalian bersusun gunakan blok ` + "```...```" + ` dengan spasi rata kanan dan garis -------, dan untuk simbol matematika inline gunakan Unicode (×, ÷, ², √, ≤, ≥, ≠, a/b). Hindari tabel Markdown lebar agar rapi di layar HP.`
 
 	tools := []map[string]any{
 		{
